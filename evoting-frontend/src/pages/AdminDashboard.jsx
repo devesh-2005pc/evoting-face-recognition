@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from 'recharts';
-import { Users, UserPlus, PlayCircle, StopCircle, RefreshCw, ShieldCheck, Activity, Database, Zap } from 'lucide-react';
+import { Users, StopCircle, RefreshCw, ShieldCheck, Activity, Database, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function AdminDashboard() {

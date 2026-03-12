@@ -2,8 +2,8 @@ import { useState } from 'react';
 import api from '../api';
 import FaceCapture from '../components/FaceCapture';
 import { useNavigate } from 'react-router-dom';
-import { Camera, RefreshCcw, CheckCircle2, User, Mail, Phone, Hash, Lock, ChevronRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Camera, CheckCircle2, User, Mail, Phone, Hash, Lock, ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 
 export default function Register() {
     const [formData, setFormData] = useState({
@@ -13,24 +13,42 @@ export default function Register() {
         voterId: '',
         password: '',
     });
-    const [faceImage, setFaceImage] = useState(null);
+    const [faceImage, setFaceImage] = useState(null); // stores base64 image
+    const [biometricVerified, setBiometricVerified] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [cameraError, setCameraError] = useState('');
     const [success, setSuccess] = useState(false);
 
     const navigate = useNavigate();
 
+    const handleBiometricCapture = (base64Image) => {
+        if (base64Image) {
+            setFaceImage(base64Image);
+            setBiometricVerified(true);
+            setError('');
+            setCameraError('');
+            console.log("Biometric captured (base64 image ready for embedding)");
+        } else {
+            // Reset was clicked
+            setFaceImage(null);
+            setBiometricVerified(false);
+        }
+    };
 
     const handleRegister = async (e) => {
         e.preventDefault();
-        if (!faceImage) {
+
+        if (!biometricVerified || !faceImage) {
             setError('Biometric authentication required. Please capture your face.');
             return;
         }
+
         setLoading(true);
         setError('');
 
         try {
+            // Send base64 face image — Node.js proxies to Python for ArcFace embedding generation
             await api.post('/auth/register', { ...formData, faceImage });
             setSuccess(true);
             setTimeout(() => navigate('/login'), 4000);
@@ -54,7 +72,7 @@ export default function Register() {
                     </div>
                     <h2 className="text-4xl font-black mb-6">Identity Verified</h2>
                     <p className="text-slate-400 mb-10 leading-relaxed">
-                        Your biometric profile and voter credentials have been encrypted and stored in our secure database.
+                        Your biometric profile has been encrypted as a 512-D ArcFace embedding and stored in our secure database.
                     </p>
                     <div className="flex items-center justify-center gap-2 text-primary-500 font-bold tracking-widest text-xs uppercase">
                         <span className="w-2 h-2 rounded-full bg-primary-500 animate-ping"></span>
@@ -109,6 +127,15 @@ export default function Register() {
                             </motion.div>
                         )}
 
+                        {biometricVerified && !error && (
+                            <motion.div
+                                initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
+                                className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm font-bold flex items-center gap-2"
+                            >
+                                <CheckCircle2 size={16} /> Face captured — embedding will be generated on submit
+                            </motion.div>
+                        )}
+
                         <button
                             type="submit" disabled={loading}
                             className="w-full group relative bg-primary-600 hover:bg-primary-500 text-white py-5 rounded-2xl font-bold text-lg transition-all active:scale-95 disabled:bg-slate-800 disabled:text-slate-500 flex flex-col items-center justify-center gap-1 overflow-hidden"
@@ -116,8 +143,8 @@ export default function Register() {
                             <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 backdrop-blur-3xl"></div>
                             {loading ? (
                                 <>
-                                    <span>Encrypting Identity...</span>
-                                    <span className="text-[10px] opacity-60 font-medium">Initial encryption may take 1-2 minutes</span>
+                                    <span>Generating Biometric Embedding...</span>
+                                    <span className="text-[10px] opacity-60 font-medium">ArcFace model processing may take 10-30 seconds</span>
                                 </>
                             ) : <>Complete Secure Registration <ChevronRight size={20} /></>}
                         </button>
@@ -131,17 +158,24 @@ export default function Register() {
                             <Camera size={40} />
                         </div>
                         <h3 className="text-3xl font-bold mb-3">Biometric Enrollment</h3>
-                        <p className="text-slate-500 max-w-sm">Look directly into the camera. Ensure your face is well-lit and clearly visible.</p>
+                        <p className="text-slate-500 max-w-sm">Look directly into the camera. Your face will be encoded as a 512-dimensional ArcFace embedding for secure verification.</p>
                     </div>
 
                     <FaceCapture
-                        onCapture={(img) => setFaceImage(img)}
-                        error={error}
-                        setError={setError}
+                        mode="register"
+                        onCapture={handleBiometricCapture}
+                        error={cameraError}
+                        setError={setCameraError}
                         loading={loading}
                     />
 
-                    <p className="mt-6 text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em]">Face Identity Protocol v4.5</p>
+                    {biometricVerified && (
+                        <div className="mt-4 flex items-center gap-2 text-emerald-500 font-bold text-xs uppercase tracking-widest bg-emerald-500/10 px-4 py-2 rounded-full border border-emerald-500/20">
+                            <CheckCircle2 size={14} /> Biometric ID: Linked & Secured
+                        </div>
+                    )}
+
+                    <p className="mt-6 text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em]">ArcFace Embedding Protocol v2.0</p>
                 </div>
 
             </div>

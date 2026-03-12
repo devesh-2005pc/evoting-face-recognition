@@ -1,26 +1,30 @@
 import { useState } from 'react';
 import api from '../api';
 import FaceCapture from '../components/FaceCapture';
+import LivenessChallenge from '../components/LivenessChallenge';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, Fingerprint, Mail, KeyRound, MoveRight, ChevronRight, AlertTriangle, Loader2 } from 'lucide-react';
+import { ShieldCheck, Fingerprint, Mail, KeyRound, Eye, MoveRight, AlertTriangle, Loader2, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Login({ setUser }) {
-    const [step, setStep] = useState(1); // 1: Creds, 2: Face, 3: OTP
+    const [step, setStep] = useState(1); // 1: Creds, 2: Liveness, 3: Face, 4: OTP
     const [formData, setFormData] = useState({ voterId: '', password: '', otp: '' });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [cameraError, setCameraError] = useState('');
     const [faceImage, setFaceImage] = useState(null);
+    const [livenessToken, setLivenessToken] = useState(null);
 
     const navigate = useNavigate();
 
+    // Step 1: Verify credentials
     const handleStep1 = async (e) => {
         e.preventDefault();
         setLoading(true);
         setError('');
         try {
             await api.post('/auth/login', { voterId: formData.voterId, password: formData.password });
-            setStep(2);
+            setStep(2); // Go to liveness
         } catch (err) {
             setError(err.response?.data?.error || 'Authentication denied.');
         } finally {
@@ -28,22 +32,40 @@ export default function Login({ setUser }) {
         }
     };
 
-    const verifyFace = async (img) => {
-        setFaceImage(img);
+    // Step 2: Liveness challenge completed
+    const handleLivenessComplete = (token, middleFrame) => {
+        setLivenessToken(token);
+        setFaceImage(middleFrame); // Use middle frame from liveness as face image
+        setStep(3); // Go to face verification
+        // Automatically verify face using the middle frame from liveness
+        verifyFace(middleFrame, token);
+    };
+
+    // Step 3: Verify face against stored embedding
+    const verifyFace = async (img, token) => {
         setLoading(true);
         setError('');
         try {
-            await api.post('/auth/verify-face', { voterId: formData.voterId, faceImage: img });
-            setStep(3);
+            await api.post('/auth/verify-face', {
+                voterId: formData.voterId,
+                faceImage: img,
+                livenessToken: token || livenessToken,
+            });
+            setStep(4); // Go to OTP
         } catch (err) {
-            setError(err.response?.data?.error || 'Biometric mismatch. Try again.');
+            const errMsg = err.response?.data?.error || 'Biometric mismatch. Try again.';
+            setError(errMsg);
+            // If face doesn't match, go back to liveness step
+            setStep(2);
             setFaceImage(null);
+            setLivenessToken(null);
         } finally {
             setLoading(false);
         }
     };
 
-    const handleStep3 = async (e) => {
+    // Step 4: Verify OTP
+    const handleStep4 = async (e) => {
         e.preventDefault();
         setLoading(true);
         setError('');
@@ -81,28 +103,33 @@ export default function Login({ setUser }) {
                         />
                         <VerificationStep
                             active={step >= 2} current={step === 2} done={step > 2}
-                            icon={<Fingerprint size={20} />} label="Face Geometry" desc="Biometric Link"
+                            icon={<Eye size={20} />} label="Liveness Check" desc="Anti-Spoofing"
                         />
                         <VerificationStep
                             active={step >= 3} current={step === 3} done={step > 3}
+                            icon={<Fingerprint size={20} />} label="Face Match" desc="Biometric Comparison"
+                        />
+                        <VerificationStep
+                            active={step >= 4} current={step === 4} done={step > 4}
                             icon={<Mail size={20} />} label="Encrypted OTP" desc="Final Authorization"
                         />
                     </div>
 
-                    <div className="mt-20 p-6 rounded-2xl bg-primary-500/5 border border-primary-500/10">
+                    <div className="mt-16 p-6 rounded-2xl bg-primary-500/5 border border-primary-500/10">
                         <div className="flex gap-4">
                             <ShieldCheck className="text-primary-400 shrink-0" size={24} />
                             <p className="text-xs text-slate-400 leading-relaxed">
-                                Your session is being monitored for security. All biometric data is encrypted
-                                with AES-256 before transmission.
+                                This system uses 4-layer anti-spoofing: challenge-response, 3D depth analysis,
+                                screen reflection detection, and micro-expression consistency.
                             </p>
                         </div>
                     </div>
                 </div>
 
-                {/* Dynamic content Pane */}
+                {/* Dynamic Content Pane */}
                 <div className="md:col-span-3 p-10 md:p-24 flex flex-col justify-center relative overflow-hidden">
                     <AnimatePresence mode="wait">
+                        {/* Step 1: Credentials */}
                         {step === 1 && (
                             <motion.form
                                 key="step1" initial={{ x: 20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -20, opacity: 0 }}
@@ -145,36 +172,50 @@ export default function Login({ setUser }) {
                             </motion.form>
                         )}
 
+                        {/* Step 2: Liveness Challenge */}
                         {step === 2 && (
                             <motion.div
                                 key="step2" initial={{ x: 20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -20, opacity: 0 }}
                                 className="text-center space-y-8"
                             >
                                 <div>
-                                    <h3 className="text-4xl font-black mb-4">Biometric Link</h3>
-                                    <p className="text-slate-500">Processing facial geometry for match against enrollment data.</p>
+                                    <h3 className="text-4xl font-black mb-4">Liveness Check</h3>
+                                    <p className="text-slate-500">Perform the action shown to prove you are a real person.</p>
                                 </div>
 
-                                <FaceCapture
-                                    onCapture={(img) => {
-                                        if (img) verifyFace(img);
-                                    }}
-                                    error={error}
-                                    setError={setError}
-                                    loading={loading}
+                                {error && <ErrorBox message={error} />}
+
+                                <LivenessChallenge
+                                    onComplete={handleLivenessComplete}
+                                    onError={(msg) => setError(msg)}
                                 />
                             </motion.div>
                         )}
 
-
+                        {/* Step 3: Face matching (auto-triggered, shows loading) */}
                         {step === 3 && (
-                            <motion.form
+                            <motion.div
                                 key="step3" initial={{ x: 20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -20, opacity: 0 }}
-                                onSubmit={handleStep3} className="space-y-10"
+                                className="text-center space-y-8 flex flex-col items-center justify-center py-20"
+                            >
+                                <div className="w-24 h-24 rounded-3xl bg-primary-500/10 flex items-center justify-center">
+                                    <Fingerprint size={48} className="text-primary-500 animate-pulse" />
+                                </div>
+                                <h3 className="text-3xl font-black">Matching Biometrics</h3>
+                                <p className="text-slate-500 max-w-sm">Comparing your face against the registered profile using ArcFace deep learning model...</p>
+                                <Loader2 size={40} className="text-primary-500 animate-spin" />
+                            </motion.div>
+                        )}
+
+                        {/* Step 4: OTP */}
+                        {step === 4 && (
+                            <motion.form
+                                key="step4" initial={{ x: 20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -20, opacity: 0 }}
+                                onSubmit={handleStep4} className="space-y-10"
                             >
                                 <div className="text-center">
                                     <h3 className="text-4xl font-black mb-4">OTP Verification</h3>
-                                    <p className="text-slate-500">A security token has been dispatched to your registered relay.</p>
+                                    <p className="text-slate-500">A security token has been dispatched to your registered email.</p>
                                 </div>
 
                                 <div className="space-y-4">

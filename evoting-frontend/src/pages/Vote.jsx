@@ -166,30 +166,50 @@ function CandidateCard({ candidate, isSelected, onSelect, delay }) {
             className={`relative cursor-pointer group p-1 rounded-[2.5rem] transition-all duration-500 ${isSelected ? 'bg-gradient-to-br from-primary-400 to-purple-600 shadow-[0_0_50px_rgba(14,165,233,0.2)] scale-[1.03]' : 'bg-white/5 hover:bg-white/10'
                 }`}
         >
-            <div className={`p-8 rounded-[2.3rem] h-full flex flex-col transition-all duration-500 ${isSelected ? 'bg-slate-950/90 backdrop-blur-xl' : 'bg-transparent'
+            <div className={`rounded-[2.3rem] h-full flex flex-col transition-all duration-500 overflow-hidden ${isSelected ? 'bg-slate-950/90 backdrop-blur-xl' : 'bg-transparent'
                 }`}>
-                <div className="flex justify-between items-start mb-8">
-                    <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl font-black transition-all group-hover:scale-110 ${isSelected ? 'bg-primary-500 text-slate-950 shadow-[0_0_20px_rgba(14,165,233,0.5)]' : 'bg-white/10 text-slate-500 group-hover:text-primary-400 group-hover:bg-primary-500/10'
-                        }`}>
-                        {candidate.symbol || candidate.name[0]}
+
+                {/* Candidate Image */}
+                {candidate.image && (
+                    <div className="relative w-full h-56 overflow-hidden">
+                        <img
+                            src={candidate.image}
+                            alt={candidate.name}
+                            className="w-full h-full object-cover object-top transition-transform duration-700 group-hover:scale-110"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"></div>
+                        {isSelected && (
+                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 text-primary-400 bg-slate-950/60 backdrop-blur-sm rounded-full p-1.5">
+                                <CheckCircle2 size={28} />
+                            </motion.div>
+                        )}
                     </div>
-                    {isSelected && (
-                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-primary-400">
-                            <CheckCircle2 size={32} />
-                        </motion.div>
-                    )}
-                </div>
+                )}
 
-                <h3 className="text-2xl font-black mb-1 leading-tight group-hover:text-primary-400 transition-colors uppercase tracking-tight">{candidate.name}</h3>
-                <p className="text-secondary-400 font-bold mb-6 text-sm tracking-widest text-primary-500/80">{candidate.party}</p>
-                <p className="text-slate-500 text-sm leading-relaxed mb-8 flex-grow">
-                    {candidate.description || "Building a decentralized future for all citizens through innovation and transparency."}
-                </p>
+                <div className="p-8 pt-4 flex flex-col flex-grow">
+                    <div className="flex justify-between items-start mb-4">
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl font-black transition-all group-hover:scale-110 ${isSelected ? 'bg-primary-500 text-slate-950 shadow-[0_0_20px_rgba(14,165,233,0.5)]' : 'bg-white/10 text-slate-500 group-hover:text-primary-400 group-hover:bg-primary-500/10'
+                            }`}>
+                            {candidate.symbol || candidate.name[0]}
+                        </div>
+                        {!candidate.image && isSelected && (
+                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-primary-400">
+                                <CheckCircle2 size={32} />
+                            </motion.div>
+                        )}
+                    </div>
 
-                <div className="pt-6 border-t border-white/5 flex items-center justify-between text-[10px] font-black uppercase tracking-widest text-slate-600">
-                    <span>Candidate Information</span>
-                    <div className="flex items-center gap-1 group-hover:text-primary-400 transition-colors">
-                        Profile <ChevronRight size={12} />
+                    <h3 className="text-2xl font-black mb-1 leading-tight group-hover:text-primary-400 transition-colors uppercase tracking-tight">{candidate.name}</h3>
+                    <p className="text-primary-500/80 font-bold mb-4 text-xs tracking-widest uppercase">{candidate.party}</p>
+                    <p className="text-slate-500 text-sm leading-relaxed mb-6 flex-grow">
+                        {candidate.description || "Building a better future for all citizens through innovation and transparency."}
+                    </p>
+
+                    <div className="pt-4 border-t border-white/5 flex items-center justify-between text-[10px] font-black uppercase tracking-widest text-slate-600">
+                        <span>Candidate Profile</span>
+                        <div className="flex items-center gap-1 group-hover:text-primary-400 transition-colors">
+                            Vote <ChevronRight size={12} />
+                        </div>
                     </div>
                 </div>
             </div>

@@ -1,42 +1,51 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import Webcam from 'react-webcam';
-import { Camera, RefreshCcw, AlertTriangle, Loader2 } from 'lucide-react';
+import { Camera, RefreshCcw, AlertTriangle, Loader2, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null }) => {
+/**
+ * FaceCapture Component
+ *
+ * Props:
+ *   mode      — "register" (single capture, returns base64) or "login" (returns base64 for verify-face)
+ *   onCapture — callback(base64Image) when capture is complete
+ *   error     — external error message
+ *   setError  — error setter
+ *   loading   — external loading state
+ */
+const FaceCapture = ({ mode = "register", onCapture, error, setError, loading }) => {
     const [mountReady, setMountReady] = useState(false);
     const [isCameraReady, setIsCameraReady] = useState(false);
-    const [faceImage, setFaceImage] = useState(initialImage);
+    const [capturedPreview, setCapturedPreview] = useState(null);
+    const [biometricVerified, setBiometricVerified] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
     const webcamRef = useRef(null);
     const cameraStarted = useRef(false);
     const [permissionState, setPermissionState] = useState(null);
     const [retryCount, setRetryCount] = useState(0);
 
-    // Permission state debugging
+    // Permission state
     useEffect(() => {
         if (navigator.permissions && navigator.permissions.query) {
             navigator.permissions.query({ name: 'camera' }).then(result => {
                 setPermissionState(result.state);
-                console.log("Camera permission state:", result.state);
                 result.onchange = () => setPermissionState(result.state);
             });
         }
     }, []);
 
-    // Stabilized Initialization Flow
+    // Camera Initialization
     useEffect(() => {
-        // Reset flag on unmount or retry
+        if (biometricVerified) return;
+
         cameraStarted.current = false;
         setMountReady(false);
         setIsCameraReady(false);
 
-        // Initialization Delay (800ms as requested)
-        // This gives Three.js and UI rendering time to settle
         const timer = setTimeout(() => {
-            if (!cameraStarted.current) {
+            if (!cameraStarted.current && !biometricVerified) {
                 setMountReady(true);
                 cameraStarted.current = true;
-                console.log("Initializing camera after 800ms delay...");
             }
         }, 800);
 
@@ -45,35 +54,50 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
             stopCamera();
             cameraStarted.current = false;
         };
-    }, [retryCount]);
+    }, [retryCount, biometricVerified]);
 
     const stopCamera = () => {
-        if (webcamRef.current && webcamRef.current.video && webcamRef.current.video.srcObject) {
+        if (webcamRef.current?.video?.srcObject) {
             const stream = webcamRef.current.video.srcObject;
-            stream.getTracks().forEach(track => {
-                track.stop();
-                console.log("Camera track stopped and released.");
-            });
+            stream.getTracks().forEach(track => track.stop());
             webcamRef.current.video.srcObject = null;
         }
     };
 
-    const handleCapture = useCallback(() => {
-        if (!webcamRef.current) return;
+    const handleCapture = useCallback(async () => {
+        if (!webcamRef.current || biometricVerified || isUploading) return;
         const imageSrc = webcamRef.current.getScreenshot();
-        if (imageSrc) {
-            setFaceImage(imageSrc);
-            onCapture(imageSrc);
-        } else {
+        if (!imageSrc) {
             setError('Camera session not ready for capture.');
+            return;
         }
-    }, [onCapture, setError]);
+
+        setCapturedPreview(imageSrc);
+        setIsUploading(true);
+        setError('');
+
+        try {
+            // In both modes, we now return the base64 image directly
+            // The parent component handles sending it to the appropriate API
+            stopCamera();
+            setBiometricVerified(true);
+            onCapture(imageSrc); // Always return base64
+        } catch (err) {
+            console.error("Capture error:", err);
+            setError("Failed to process biometric data.");
+            setCapturedPreview(null);
+        } finally {
+            setIsUploading(false);
+        }
+    }, [onCapture, setError, biometricVerified, isUploading, mode]);
 
     const handleReset = () => {
-        setFaceImage(null);
+        setCapturedPreview(null);
+        setBiometricVerified(false);
         onCapture(null);
         setIsCameraReady(false);
-        handleRetry(); // Force a fresh initialization
+        setError('');
+        setRetryCount(prev => prev + 1);
     };
 
     const handleRetry = () => {
@@ -81,25 +105,18 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
         setRetryCount(prev => prev + 1);
     };
 
-    const handleUserMedia = (stream) => {
+    const handleUserMedia = () => {
         setIsCameraReady(true);
         setError('');
-        console.log("Webcam stream successfully acquired.");
     };
 
     const handleUserMediaError = (err) => {
-        console.error("Webcam error:", err);
-
         if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
             setError("Permission Denied: Please authorize camera access in your browser.");
-        } else if (err.name === "AbortError" || err.message.includes("Timeout")) {
-            setError("Camera Timeout: hardware is busy or slow to respond. Retrying in 2 seconds...");
-            // Automatic retry logic
-            setTimeout(() => {
-                handleRetry();
-            }, 2000);
+        } else if (err.name === "AbortError" || (err.message && err.message.includes("Timeout"))) {
+            setError("Initial hardware response delayed. Please wait or check if another app is using your camera.");
         } else {
-            setError(`Hardware Error: ${err.message || 'Access failed'}. Close other apps and try 'Retry'.`);
+            setError(`Hardware Error: ${err.name || 'Access failed'}. ${err.message || ''}`);
         }
     };
 
@@ -113,7 +130,7 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
         <div className="flex flex-col items-center w-full max-w-md mx-auto">
             <div className="relative w-full aspect-square rounded-[2.5rem] overflow-hidden border-4 border-white/10 shadow-2xl bg-slate-900 group">
                 <AnimatePresence mode="wait">
-                    {!faceImage ? (
+                    {!capturedPreview ? (
                         <motion.div
                             key={`webcam-${retryCount}`}
                             initial={{ opacity: 0 }}
@@ -121,7 +138,7 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
                             exit={{ opacity: 0 }}
                             className="w-full h-full relative flex items-center justify-center"
                         >
-                            {mountReady ? (
+                            {mountReady && !biometricVerified ? (
                                 <Webcam
                                     audio={false}
                                     ref={webcamRef}
@@ -149,10 +166,25 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
                                 </div>
                             </div>
 
-                            {loading && (
+                            {/* Center Instruction Overlay */}
+                            {isCameraReady && !isUploading && !loading && (
+                                <div className="absolute top-10 left-1/2 -translate-x-1/2 z-10 w-full px-8 text-center">
+                                    <motion.p
+                                        initial={{ opacity: 0, y: -10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        className="text-white/90 text-sm font-black tracking-widest uppercase bg-slate-950/60 backdrop-blur-md px-4 py-2 rounded-xl inline-block border border-white/5"
+                                    >
+                                        Position your face in the frame
+                                    </motion.p>
+                                </div>
+                            )}
+
+                            {(loading || isUploading) && (
                                 <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm flex flex-col items-center justify-center z-20">
                                     <Loader2 size={48} className="text-primary-500 animate-spin mb-4" />
-                                    <p className="text-white font-bold tracking-widest text-xs uppercase">Mapping Bio-Nodes...</p>
+                                    <p className="text-white font-bold tracking-widest text-xs uppercase">
+                                        {isUploading ? "Capturing..." : "Mapping Bio-Nodes..."}
+                                    </p>
                                 </div>
                             )}
                         </motion.div>
@@ -163,12 +195,19 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
                             animate={{ scale: 1, opacity: 1 }}
                             className="w-full h-full relative"
                         >
-                            <img src={faceImage} alt="captured" className="w-full h-full object-cover" />
+                            <img src={capturedPreview} alt="captured" className="w-full h-full object-cover" />
                             <div className="absolute inset-0 bg-primary-500/10 mix-blend-overlay"></div>
-                            {loading && (
+
+                            {biometricVerified && (
+                                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-emerald-500/90 text-white px-6 py-2 rounded-full text-xs font-bold uppercase tracking-widest flex items-center gap-2 shadow-lg">
+                                    <CheckCircle2 size={14} /> Captured
+                                </div>
+                            )}
+
+                            {(loading || isUploading) && (
                                 <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm flex flex-col items-center justify-center z-20">
                                     <Loader2 size={48} className="text-primary-500 animate-spin mb-4" />
-                                    <p className="text-white font-bold tracking-widest text-xs uppercase">Verifying Stream...</p>
+                                    <p className="text-white font-bold tracking-widest text-xs uppercase">Processing...</p>
                                 </div>
                             )}
                         </motion.div>
@@ -176,7 +215,7 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
                 </AnimatePresence>
             </div>
 
-            {error && (
+            {error && !biometricVerified && (
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -200,17 +239,23 @@ const FaceCapture = ({ onCapture, error, setError, loading, initialImage = null 
             <div className="mt-8 flex flex-col items-center">
                 <button
                     type="button"
-                    onClick={!faceImage ? handleCapture : handleReset}
-                    className={`px-10 py-4 rounded-2xl font-bold flex items-center gap-3 transition-all active:scale-95 ${!faceImage
-                            ? (isCameraReady ? 'bg-primary-500 text-white shadow-[0_0_30px_rgba(14,165,233,0.3)] hover:scale-105' : 'bg-slate-800 text-slate-500 cursor-not-allowed')
-                            : 'bg-white/10 text-white hover:bg-white/20'
+                    onClick={!capturedPreview ? handleCapture : handleReset}
+                    className={`px-10 py-4 rounded-2xl font-bold flex items-center gap-3 transition-all active:scale-95 ${!capturedPreview
+                        ? (isCameraReady ? 'bg-primary-500 text-white shadow-[0_0_30px_rgba(14,165,233,0.3)] hover:scale-105' : 'bg-slate-800 text-slate-500 cursor-not-allowed')
+                        : 'bg-white/10 text-white hover:bg-white/20'
                         }`}
-                    disabled={(!faceImage && !isCameraReady) || loading}
+                    disabled={(!capturedPreview && !isCameraReady) || loading || isUploading}
                 >
-                    {!faceImage ? <><Camera size={20} /> Authenticate Bio-Link</> : <><RefreshCcw size={20} /> Reset Session</>}
+                    {!capturedPreview ? <><Camera size={20} /> Capture Face</> : <><RefreshCcw size={20} /> Reset & Retake</>}
                 </button>
-                <p className="mt-4 text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em]">
-                    {permissionState === 'granted' ? 'Security Protocol: ACTIVE' : 'Awaiting Hardware Access'}
+                <p className="mt-4 text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] flex items-center gap-2">
+                    {biometricVerified ? (
+                        <span className="text-emerald-500 flex items-center gap-1">
+                            <CheckCircle2 size={12} /> Face captured successfully
+                        </span>
+                    ) : (
+                        permissionState === 'granted' ? 'Security Protocol: ACTIVE' : 'Awaiting Hardware Access'
+                    )}
                 </p>
             </div>
         </div>
