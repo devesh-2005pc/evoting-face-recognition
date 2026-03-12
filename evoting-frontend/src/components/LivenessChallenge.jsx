@@ -48,7 +48,6 @@ export default function LivenessChallenge({ onComplete, onError }) {
     }, []);
 
     // Start countdown ONLY when both challenge is loaded AND camera is ready
-    useEffect(() => {
         console.log(`[LIVENESS] Effect checking state: challenge=${!!challenge}, isCameraReady=${isCameraReady}, phase=${phase}`);
         if (challenge && isCameraReady && phase === PHASE.INITIALIZING_CAMERA) {
             console.log("[LIVENESS] Conditions met! Moving to CHALLENGE_READY and starting countdown.");
@@ -58,7 +57,6 @@ export default function LivenessChallenge({ onComplete, onError }) {
                 startCountdown();
             }, 1000);
         }
-    }, [challenge, isCameraReady, phase]);
 
     const fetchChallenge = async () => {
         console.log("[LIVENESS] Fetching challenge...");
@@ -186,7 +184,6 @@ export default function LivenessChallenge({ onComplete, onError }) {
             }
         }, CAPTURE_INTERVAL_MS);
     };
-
     const handleRetry = () => {
         framesRef.current = [];
         firstFrameRef.current = null;
